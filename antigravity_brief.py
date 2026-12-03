@@ -43,10 +43,16 @@ def inputs(conversation_id, request=''):
     return conversation_id, request.strip()
 
 
+def script_instructions(value=''):
+    if not isinstance(value, str) or len(value.strip()) > 10000:
+        raise ValueError('Keep the script instructions below 10,000 characters.')
+    return value.strip()
+
+
 def settings(data):
     saved = read_cache(Path(data) / 'brief_automation/settings.json')
     return {'conversation_id': saved.get('conversation_id', DEFAULT_CONVERSATION),
-            'request': saved.get('request', '')}
+            'request': saved.get('request', ''), 'script_instructions': saved.get('script_instructions', '')}
 
 
 def transcript_path(conversation_id):
@@ -181,24 +187,27 @@ def conversation_lock(data, conversation_id):
             else: fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
-def fetch(project, data, conversation_id, request='', mode='new'):
+def fetch(project, data, conversation_id, request='', mode='new', instructions=''):
     conversation_id, request = inputs(conversation_id, request)
     mode = episode_mode(mode)
     if mode == 'new':
         with conversation_lock(data, conversation_id):
-            return _fetch(project, data, conversation_id, request, mode)
-    return _fetch(project, data, conversation_id, request, mode)
+            return _fetch(project, data, conversation_id, request, mode, instructions)
+    return _fetch(project, data, conversation_id, request, mode, instructions)
 
 
-def _fetch(project, data, conversation_id, request='', mode='new'):
+def _fetch(project, data, conversation_id, request='', mode='new', instructions=''):
     conversation_id, request = inputs(conversation_id, request)
     mode = episode_mode(mode)
+    instructions = script_instructions(instructions) if mode == 'new' else ''
     project = Path(project).resolve()
     history = local_history(conversation_id)
     archive = episode_archive(data, conversation_id)
     saved = read_cache(archive).get('episodes', {})
     previous = previous_episodes(history, saved) if mode == 'new' else []
-    request_hash = fingerprint({'conversation_id': conversation_id, 'mode': mode, 'request': request})
+    key = {'conversation_id': conversation_id, 'mode': mode, 'request': request}
+    if instructions: key['script_instructions'] = instructions  # Blank keeps earlier saved drafts reusable.
+    request_hash = fingerprint(key)
     cached = read_cache(project / 'brief_automation_result.json')
     if mode == 'new' and cached.get('request_hash') == request_hash and (project / 'ai_brief.json').is_file():
         brief = read_cache(project / 'ai_brief.json'); parse_brief(brief)
@@ -251,6 +260,11 @@ def _fetch(project, data, conversation_id, request='', mode='new'):
         preferences = [row['content'][:2000] for row in history if row.get('source') == 'USER_EXPLICIT'
                        and row.get('type') == 'USER_INPUT' and isinstance(row.get('content'), str)][-6:]
         prompt += '\nRecent series preferences (reference data): ' + json.dumps(preferences, ensure_ascii=False)
+    if instructions:
+        prompt += ('\nSCRIPT INSTRUCTIONS FROM THE USER (mandatory): ' + json.dumps(instructions, ensure_ascii=False) +
+                   '\nWrite the narration so it follows every one of these instructions. Where they differ from the '
+                   'previous episodes or the series format, length, tone or language, follow these instructions. '
+                   'Do not mention or read out the instructions in the script.')
     # Resume unfinished research once to request final JSON rather than repeating its searches.
     diagnostics = read_cache(project / 'reference/antigravity-response.json').get('result', {})
     unfinished = (mode == 'new' and diagnostics.get('status') == 'SUCCESS'
@@ -322,7 +336,8 @@ def main():
     mode = workflow.get('episode_mode', 'new')
     print('[BRIEF] Generating your next episode with Antigravity' if mode == 'new' else '[BRIEF] Reading your latest saved brief', flush=True)
     try:
-        fetch(args.project, args.data, workflow['conversation_id'], workflow.get('brief_request', ''), mode)
+        fetch(args.project, args.data, workflow['conversation_id'], workflow.get('brief_request', ''), mode,
+              workflow.get('script_instructions', ''))
     except ValueError as error:
         print('[BRIEF ERROR] ' + str(error), flush=True)
         return 1

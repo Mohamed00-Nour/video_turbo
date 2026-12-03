@@ -758,6 +758,11 @@ Antigravity** inside **Import JSON brief**. The conversation ID is prefilled wit
   episode** writes a fresh script, finds gameplay and available logos, generates
   narration with the saved default ElevenLabs voice/model, aligns captions,
   and renders the final MP4. Save your default voice in **Voice settings** first.
+- **Script instructions** are rules Antigravity must follow when it writes the
+  narration, such as its length, opening, language or ending. Where they differ
+  from earlier episodes, the instructions win. They are remembered and filled in
+  for your next episodes until you change or clear them, and a retry reuses the
+  instructions it started with. Changing them produces a new script.
 - Leave **Preferences for the new episode** empty to continue the series
   automatically. Optional preferences can choose a theme or games to cover.
 - **Generate script only** creates a new editable episode without building it.

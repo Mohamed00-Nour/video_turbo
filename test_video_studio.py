@@ -279,7 +279,7 @@ class HttpTests(unittest.TestCase):
 
     def test_automated_brief_api_requires_token_and_forwards_options(self):
         payload = {'conversation_id': '35260050-98b3-43e5-a228-fa54cd1da0e9',
-                   'request': 'Create the next episode', 'build': False}
+                   'request': 'Create the next episode', 'script_instructions': 'Open with a question', 'build': False}
         result = {'project': {'id': 'new'}, 'job': {'status': 'running'}}
         with patch.object(self.app, 'start_brief_automation', return_value=result) as automate:
             with self.assertRaises(urllib.error.HTTPError) as rejected:
@@ -287,7 +287,8 @@ class HttpTests(unittest.TestCase):
             self.assertEqual(rejected.exception.code, 403); automate.assert_not_called()
             with self.request('/api/brief/automate', json.dumps(payload).encode()) as response:
                 self.assertEqual(json.load(response), result)
-        automate.assert_called_once_with(payload['conversation_id'], payload['request'], False, episode_mode='new')
+        automate.assert_called_once_with(payload['conversation_id'], payload['request'], False, episode_mode='new',
+                                         script_instructions=payload['script_instructions'])
 
     def test_automated_brief_settings_prefill_conversation_without_creating_project(self):
         with urllib.request.urlopen(self.url + '/api/brief/automation') as response:

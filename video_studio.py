@@ -586,11 +586,12 @@ class Studio:
         write_json(self.project(identifier) / 'ai_workflow.json', self.workflow(identifier))
         return self.load(identifier)
 
-    def start_brief_automation(self, conversation_id, request='', build=True, identifier='', episode_mode='new'):
+    def start_brief_automation(self, conversation_id, request='', build=True, identifier='', episode_mode='new', script_instructions=''):
         with self.lock:
             self.idle(identifier)
             conversation_id, request = antigravity_brief.inputs(conversation_id, request)
             episode_mode = antigravity_brief.episode_mode(episode_mode)
+            script_instructions = antigravity_brief.script_instructions(script_instructions)
             if not isinstance(build, bool): raise ValueError('Choose import only or import and build.')
             if not reference_styles.settings(self.data)['providers']['antigravity']['installed'] and (episode_mode == 'new' or not antigravity_brief.transcript_path(conversation_id).is_file()):
                 raise ValueError('Connect the local Antigravity CLI before importing a conversation.')
@@ -608,10 +609,12 @@ class Studio:
             if not identifier: identifier = self.create('Antigravity video', 'games')
             path = self.project(identifier)
             write_json(path / 'voiceover.json', selected)
-            write_json(self.data / 'brief_automation/settings.json', {'conversation_id': conversation_id, 'request': request})
+            write_json(self.data / 'brief_automation/settings.json', {'conversation_id': conversation_id, 'request': request,
+                                                                     'script_instructions': script_instructions})
             write_json(path / 'ai_workflow.json', {
                 'source': 'import', 'status': 'fetching_brief', 'conversation_id': conversation_id,
-                'brief_request': request, 'episode_mode': episode_mode, 'build_video': build, 'auto_build': build,
+                'brief_request': request, 'script_instructions': script_instructions,
+                'episode_mode': episode_mode, 'build_video': build, 'auto_build': build,
                 'failed_step': 'brief_import', 'error': ''})
             job = self._ai_job(identifier, 'brief_import', 'Generating the next Antigravity episode' if episode_mode == 'new' else 'Reading latest Antigravity brief')
             self.enqueue(job, self.run_brief_automation, path)
@@ -869,7 +872,8 @@ class Studio:
         if not workflow or workflow.get('status') not in ('failed','cancelled','interrupted'): raise ValueError('There is no failed AI step to retry.')
         if workflow.get('source') == 'import':
             if workflow.get('failed_step') == 'brief_import':
-                return self.start_brief_automation(workflow['conversation_id'], workflow.get('brief_request', ''), workflow.get('build_video', False), identifier, episode_mode=workflow.get('episode_mode', 'new'))
+                return self.start_brief_automation(workflow['conversation_id'], workflow.get('brief_request', ''), workflow.get('build_video', False), identifier,
+                                                   episode_mode=workflow.get('episode_mode', 'new'), script_instructions=workflow.get('script_instructions', ''))
             return self.prepare_imported_assets(identifier)
         account = self.ai.account(workflow['provider'])
         if workflow.get('approved_script_hash'):
@@ -1478,7 +1482,8 @@ class Handler(BaseHTTPRequestHandler):
                 elif parsed.path == '/api/ai/approve': result = self.studio.approve_ai(data['id'], data['script'], data.get('approved',False))
                 elif parsed.path == '/api/ai/retry': result = self.studio.retry_ai(data['id'])
                 elif parsed.path == '/api/brief/automate':
-                    result = self.studio.start_brief_automation(data.get('conversation_id'), data.get('request', ''), data.get('build', True), episode_mode=data.get('episode_mode', 'new'))
+                    result = self.studio.start_brief_automation(data.get('conversation_id'), data.get('request', ''), data.get('build', True), episode_mode=data.get('episode_mode', 'new'),
+                                                                script_instructions=data.get('script_instructions', ''))
                 elif parsed.path == '/api/brief/validate': result = parse_brief(data['brief'])
                 elif parsed.path == '/api/brief/import': result = self.studio.import_brief(data['brief'])
                 elif parsed.path == '/api/brief/prepare': result = self.studio.prepare_imported_assets(data['id'])

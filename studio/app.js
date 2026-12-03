@@ -220,7 +220,7 @@ async function openBrief(automatic=false) {
  state.busy=true;lockControls();$('brief-auto-voice').textContent='Loading your saved voice settings...';
  try {
   const [automation,voice]=await Promise.all([api('/api/brief/automation'),api('/api/voice/settings')]);
-  $('brief-conversation').value=automation.conversation_id;$('brief-request').value=automation.request;
+  $('brief-conversation').value=automation.conversation_id;$('brief-request').value=automation.request;$('brief-script-instructions').value=automation.script_instructions || '';
   $('brief-auto-voice').textContent=voice.configured && voice.defaults.voice_id && voice.defaults.model_id
    ? 'Automatic building uses your saved default ElevenLabs voice and speech model.'
    : 'Save a default ElevenLabs voice and speech model in Voice settings to build automatically. You can prepare a script without them.';
@@ -238,7 +238,7 @@ async function automateBrief(build) {
  if(state.dirty && !confirm('Discard unsaved changes and create a project from Antigravity?'))return;
  state.busy=true;lockControls();$('brief-error').hidden=true;$('brief-form').setAttribute('aria-busy','true');
  try {
-  const result=await api('/api/brief/automate',{conversation_id:$('brief-conversation').value,request:$('brief-request').value,build,episode_mode:$('brief-episode-mode').value});
+  const result=await api('/api/brief/automate',{conversation_id:$('brief-conversation').value,request:$('brief-request').value,script_instructions:$('brief-script-instructions').value,build,episode_mode:$('brief-episode-mode').value});
   state.job=result.job;$('brief-dialog').close();await refreshState();install(result.project);showJob();
   toast($('brief-episode-mode').value==='new' ? (build?'Generating a new episode. Narration, assets and video will follow automatically.':'Generating a new script from your series context.') : (build?'Importing the latest brief and building its video.':'Reading the latest JSON brief from Antigravity.'));
  } catch(error) {$('brief-error').textContent=error.message;$('brief-error').hidden=false;}

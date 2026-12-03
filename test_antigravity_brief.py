@@ -226,6 +226,41 @@ class BriefAutomationTests(unittest.TestCase):
             self.app.retry_ai(identifier)
         self.assertEqual(start.call_args.kwargs['episode_mode'], 'latest')
 
+    def test_script_instructions_are_remembered_and_kept_for_retry(self):
+        with self.assertRaises(ValueError): self.app.start_brief_automation(CONVERSATION, script_instructions=['rule'])
+        with self.assertRaises(ValueError): self.app.start_brief_automation(CONVERSATION, script_instructions='x' * 10001)
+        with patch.object(studio.threading, 'Thread'):
+            result = self.app.start_brief_automation(CONVERSATION, build=False, script_instructions='  Open with a question.  ')
+        identifier = result['project']['id']
+        self.assertEqual(brief.settings(self.app.data)['script_instructions'], 'Open with a question.')
+        workflow = self.app.workflow(identifier)
+        self.assertEqual(workflow['script_instructions'], 'Open with a question.')
+        workflow.update(status='failed'); write_json(self.app.project(identifier) / 'ai_workflow.json', workflow)
+        self.app.job['status'] = 'failed'
+        with patch.object(self.app, 'start_brief_automation', return_value={}) as start:
+            self.app.retry_ai(identifier)
+        self.assertEqual(start.call_args.kwargs['script_instructions'], 'Open with a question.')
+
+    def test_script_instructions_are_mandatory_in_the_prompt_and_change_the_episode(self):
+        first = {**EXAMPLE, 'script': 'Why is this game free? Play OpenTTD.'}
+        with patch.object(reference_styles, 'ask_antigravity', return_value=({'brief': first, 'error': ''}, {'conversation_id': CONVERSATION})) as ask:
+            brief.fetch(self.root, self.app.data, CONVERSATION, instructions='Open with a question.')
+        prompt = ask.call_args.args[2]
+        self.assertIn('SCRIPT INSTRUCTIONS FROM THE USER (mandatory): "Open with a question."', prompt)
+        self.assertIn('follow these instructions', prompt)
+        with patch.object(reference_styles, 'ask_antigravity') as ask:
+            self.assertEqual(brief.fetch(self.root, self.app.data, CONVERSATION, instructions='Open with a question.'), first)
+        ask.assert_not_called()
+        changed = {**EXAMPLE, 'script': 'Short and fast: play OpenTTD.'}
+        with patch.object(reference_styles, 'ask_antigravity', return_value=({'brief': changed, 'error': ''}, {'conversation_id': CONVERSATION})) as ask:
+            self.assertEqual(brief.fetch(self.root, self.app.data, CONVERSATION, instructions='Keep it short.'), changed)
+        self.assertIn('"Keep it short."', ask.call_args.args[2])
+
+    def test_blank_script_instructions_leave_the_prompt_unchanged(self):
+        with patch.object(reference_styles, 'ask_antigravity', return_value=({'brief': EXAMPLE, 'error': ''}, {'conversation_id': CONVERSATION})) as ask:
+            brief.fetch(self.root, self.app.data, CONVERSATION)
+        self.assertNotIn('SCRIPT INSTRUCTIONS', ask.call_args.args[2])
+
     def test_timed_out_research_is_finalized_once_without_repeating_searches(self):
         fresh = {**EXAMPLE, 'script': 'A fresh episode after bounded research.'}
         interrupted = reference_styles.AntigravityIncomplete('No final JSON', CONVERSATION, 'timeout')
