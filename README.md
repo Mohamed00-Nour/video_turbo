@@ -924,9 +924,11 @@ with the prepared scenes. Publishing still requires its normal explicit action.
 
 The Antigravity option uses the official CLI (`agy`) on the same computer.
 It does not use the API key or model selected for **AI script & assets**. The
-initial model is `gemini-3.8-flash-medium`; **Local AI connection** lets
+initial model is `gemini-4-hydrogen-medium`; **Local AI connection** lets
 you choose another available Gemini slug, set the CLI executable path, and check
-the connection. Run `agy models` to list your account's available models.
+the connection. Run `agy models` to list your account's available models. If
+Google retires the saved model, requests switch to an offered model with the same
+effort level (such as `-medium`) and the log names it.
 
 Install the official CLI from [Google's Antigravity documentation](https://antigravity.google/docs/getting-started?tab=cli)
 if necessary, then launch `agy` interactively once to sign in. The app discovers

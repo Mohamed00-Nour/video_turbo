@@ -20,7 +20,7 @@ from voice_generation import ElevenLabs, project_state
 ENGINE = Path(__file__).resolve().parent
 SCRIPT_MODEL = 'gpt-6.1-sol'
 IMAGE_SOURCE = 'google-first-native-v1'
-GOOGLE_MODEL = 'gemini-3.8-flash-high'
+GOOGLE_MODEL = 'gemini-4-hydrogen-high'
 RECORDING_MODES = ('illustrated', 'automatic', 'upload')
 THEMES = (
     ('rgb', 'RGB gaming', 'Dark gaming room, blue and cyan RGB, glass PC tower, mechanical keyboard.', '#66e1ff'),

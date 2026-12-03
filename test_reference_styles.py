@@ -112,6 +112,23 @@ class ReferenceTests(unittest.TestCase):
             diagnostics=json.loads((Path(folder)/'reference/antigravity-response.json').read_text('utf-8'))
             self.assertEqual(diagnostics['result']['response'],'I could not research this.')
 
+    def test_retired_model_switches_to_an_offered_one_with_the_same_tier(self):
+        rejected=type('Result',(),{'returncode':1,'stdout':json.dumps({'event':'result','result':{'status':'ERROR','error':'invalid model selection: model gemini-old-medium is not recognized as a known model'}}),'stderr':''})()
+        listing=type('Result',(),{'returncode':0,'stdout':'gemini-next-high\tNext (High)\ngemini-next-medium\tNext (Medium)','stderr':''})()
+        done=type('Result',(),{'returncode':0,'stdout':json.dumps({'event':'result','result':{'status':'SUCCESS','response':'OK'}}),'stderr':''})()
+        with patch.object(ref.subprocess,'run',side_effect=[rejected,listing,done]) as run:
+            self.assertEqual(ref.ask_antigravity({'cli_path':'agy.exe','model':'gemini-old-medium'},'.','Check'),'OK')
+        args=run.call_args.args[0]
+        self.assertEqual(args[args.index('--model')+1],'gemini-next-medium')
+
+    def test_offered_model_that_is_refused_is_not_swapped(self):
+        rejected=type('Result',(),{'returncode':1,'stdout':json.dumps({'event':'result','result':{'status':'ERROR','error':'model gemini-next-high is unavailable'}}),'stderr':''})()
+        listing=type('Result',(),{'returncode':0,'stdout':'gemini-next-high\tNext (High)','stderr':''})()
+        with patch.object(ref.subprocess,'run',side_effect=[rejected,listing]) as run:
+            with self.assertRaisesRegex(ValueError,'rejected the model gemini-next-high'):
+                ref.ask_antigravity({'cli_path':'agy.exe','model':'gemini-next-high'},'.','Check')
+        self.assertEqual(run.call_count,2)
+
     def test_auth_failure_is_actionable(self):
         result=type('Result',(),{'returncode':1,'stdout':'','stderr':'authentication required'})()
         with patch.object(ref.subprocess,'run',return_value=result):

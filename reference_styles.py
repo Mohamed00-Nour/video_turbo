@@ -17,7 +17,7 @@ from pipeline_common import read_cache, write_json, fingerprint, file_signature,
 from video_sections import media_path, IMAGE_EXTS, VIDEO_EXTS, REFERENCE_VARIANTS, REFERENCE_DIRECTION, validate_reference_direction
 
 ENGINE = Path(__file__).resolve().parent
-DEFAULT_MODEL = 'gemini-3.8-flash-medium'
+DEFAULT_MODEL = 'gemini-4-hydrogen-medium'
 VARIANTS = REFERENCE_VARIANTS
 
 def log(message):
@@ -83,7 +83,7 @@ def check_model(provider, model=None):
     if model is None: model = '' if provider in BLANK_DEFAULT else DEFAULT_MODEL
     if provider == 'antigravity':
         if not isinstance(model, str) or not re.fullmatch(r'gemini-[A-Za-z0-9_.-]{1,90}', model):
-            raise ValueError('Choose an Antigravity Gemini model slug, such as gemini-3.8-flash-medium.')
+            raise ValueError('Choose an Antigravity Gemini model slug, such as ' + DEFAULT_MODEL + '.')
     elif provider == 'claude':
         if not isinstance(model, str) or model and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.\[\]-]{0,99}', model):
             raise ValueError('Choose a Claude model such as opus or sonnet, or leave it blank to use your Claude default.')
@@ -158,14 +158,7 @@ def available_models(data, provider):
                       for row in rows if row.get('model') and not row.get('hidden')
                       and (row.get('inputModalities') is None or 'image' in row['inputModalities'])]
         else:
-            result = subprocess.run([config['cli_path'], 'models'], capture_output=True, text=True,
-                                    encoding='utf-8', errors='replace', timeout=45,
-                                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
-            if result.returncode: raise ValueError('Antigravity could not list models. Open agy, check its sign-in and refresh models.')
-            models = []
-            for line in result.stdout.splitlines():
-                match = re.fullmatch(r'\s*(gemini-[A-Za-z0-9_.-]+)\s+(.+?)\s*', line)
-                if match: models.append({'id': match[1], 'name': match[2], 'is_default': match[1] == DEFAULT_MODEL})
+            models = antigravity_models(config['cli_path'])
         models = list({row['id']: row for row in models}.values())
         if not models: raise ValueError('No compatible models were returned. Check the selected account and refresh models.')
         return {'provider': provider, 'models': models}
@@ -173,6 +166,27 @@ def available_models(data, provider):
         raise ValueError('Model discovery timed out. Check the local CLI and refresh models.') from None
     except OSError:
         raise ValueError('The local CLI could not be started. Check its executable path and refresh models.') from None
+
+def antigravity_models(executable):
+    """List the Gemini slugs the signed-in agy account offers."""
+    result = subprocess.run([executable, 'models'], capture_output=True, text=True,
+                            encoding='utf-8', errors='replace', timeout=45,
+                            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+    if result.returncode: raise ValueError('Antigravity could not list models. Open agy, check its sign-in and refresh models.')
+    models = []
+    for line in result.stdout.splitlines():
+        match = re.fullmatch(r'\s*(gemini-[A-Za-z0-9_.-]+)\s+(.+?)\s*', line)
+        if match: models.append({'id': match[1], 'name': match[2], 'is_default': match[1] == DEFAULT_MODEL})
+    return models
+
+def replacement_model(executable, rejected):
+    """Pick an offered slug for one Google retired, keeping its effort tier (such as -medium) where possible."""
+    try: offered = [row['id'] for row in antigravity_models(executable)]
+    except (ValueError, OSError, subprocess.TimeoutExpired): return ''
+    if rejected in offered: return ''  # Still offered, so the refusal is not a retired slug.
+    tier = '-' + rejected.rsplit('-', 1)[-1]
+    return next((slug for slug in offered if slug.endswith(tier)),
+                DEFAULT_MODEL if DEFAULT_MODEL in offered else next(iter(offered), ''))
 
 class AntigravityIncomplete(ValueError):
     def __init__(self, message, conversation_id='', reason='empty'):
@@ -233,7 +247,12 @@ def ask_antigravity(config, project, prompt, schema=None, timeout=600):
         if 'auth' in (detail + result.stderr).lower():
             raise ValueError('Antigravity needs sign-in. Open agy interactively once, sign in, and retry.')
         if 'model' in detail.lower():
-            raise ValueError('Antigravity rejected this model. Run agy models and choose an available Gemini slug.')
+            replacement = replacement_model(config['cli_path'], config['model'])
+            if replacement:
+                log('Antigravity no longer offers ' + config['model'] + '; using ' + replacement +
+                    '. Choose a model under Local AI connection to save it.')
+                return ask_antigravity({**config, 'model': replacement}, project, prompt, schema, timeout)
+            raise ValueError('Antigravity rejected the model ' + config['model'] + '. Run agy models and choose an available Gemini slug.')
         raise ValueError('Antigravity did not complete the request. Check its connection, quota and tool permissions, then retry.')
     if schema:
         write_json(Path(project) / 'reference/antigravity-response.json', {'result': envelope, 'tools': tools})

@@ -107,7 +107,7 @@
   const provider=$('reference-provider').value;
   const config=providerDrafts[provider] || connectionSettings?.providers?.[provider] || {};
   currentProvider=provider;
-  const preferred=config.model ?? (blankDefault(provider)?'':'gemini-3.8-flash-medium');
+  const preferred=config.model ?? (blankDefault(provider)?'':'gemini-4-hydrogen-medium');
   $('reference-cli').value=config.cli_path || '';
   $('reference-model-label').textContent=modelLabel(provider);
   $('reference-cli-label').textContent=provider==='codex'?'Codex CLI path (optional)':provider==='claude'?'Claude CLI path (optional)':'Antigravity CLI path (optional)';
@@ -142,7 +142,7 @@
   const provider=$('reference-create-provider').value;
   const config=creationDrafts[provider] || providerDrafts[provider] || connectionSettings?.providers?.[provider] || {};
   creationProvider=provider;
-  const preferred=config.model ?? (blankDefault(provider)?'':'gemini-3.8-flash-medium');
+  const preferred=config.model ?? (blankDefault(provider)?'':'gemini-4-hydrogen-medium');
   $('reference-create-model-label').textContent=modelLabel(provider);
   $('reference-create-model').required=provider==='antigravity';
   const found=connectionSettings?.providers?.[provider]?.installed;
